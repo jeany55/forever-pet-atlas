@@ -482,12 +482,17 @@ local function libraries()
   libs["LibDBIcon-1.0"] = {
     Register = function(_, name)
       registered[name] = true
+      Fake.minimapButton = true
     end,
     IsRegistered = function(_, name)
       return registered[name] == true
     end,
-    Show = noop,
-    Hide = noop,
+    Show = function(_, name)
+      Fake.minimapButton = registered[name] == true
+    end,
+    Hide = function()
+      Fake.minimapButton = false
+    end,
     Refresh = noop,
   }
   return setmetatable({}, {
@@ -519,6 +524,7 @@ function Fake.Install(player)
   Fake.frames, Fake.printed, Fake.waypoints, Fake.sounds = {}, {}, {}, 0
   Fake.unit, Fake.noModel, Fake.modelRequests, Fake.crafts, Fake.options = nil, nil, 0, nil, nil
   Fake.unmet, Fake.fetching = nil, {}
+  Fake.launcher, Fake.minimapButton, Fake.openedOptions = nil, false, nil
   Fake.player = player or { class = "HUNTER", level = 30, zone = "Tirisfal Glades" }
   for name in pairs(OPTIONAL) do
     rawset(_G, name, nil)

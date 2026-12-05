@@ -45,19 +45,36 @@ function PetAtlas:OnInitialize()
 
   private.Atlas.Init(private.data)
   PetAtlas:SetupOptions()
-  PetAtlas:GetLauncherDataObject()
-  if self.db.profile.showMinimap then
-    PetAtlas:RegisterMinimapIcon()
+  if not self:IsAsleep() then
+    PetAtlas:GetLauncherDataObject()
+    if self.db.profile.showMinimap then
+      PetAtlas:RegisterMinimapIcon()
+    end
   end
   PetAtlas:SetupTooltips()
   PetAtlas:RegisterAllEvents()
 end
 
---- AceDB callback for a profile being switched, copied or reset
+--- Whether PetAtlas keeps out of the way: it's set to be for hunters only, and this character isn't one.
+--- Asleep, it has no minimap button, adds nothing to tooltips, and its window doesn't open.
+--- @return boolean
+function PetAtlas:IsAsleep()
+  return self.db.profile.onlyHunters == true and not private.Hunter.IsHunter()
+end
+
+--- Applies the settings again: AceDB's callback for a profile being switched, copied or reset, and
+--- what's done when PetAtlas is put to sleep or woken up
 function PetAtlas:RefreshProfile()
+  local asleep = self:IsAsleep()
+  if asleep then
+    private.MainFrame.Hide()
+    private.Maps.ClearPins()
+  else
+    PetAtlas:GetLauncherDataObject()
+  end
   local libIcon = LibStub("LibDBIcon-1.0", true)
   if libIcon then
-    if self.db.profile.showMinimap then
+    if self.db.profile.showMinimap and not asleep then
       if not libIcon:IsRegistered(private.ADDON_NAME) then
         PetAtlas:RegisterMinimapIcon()
       end
@@ -110,6 +127,8 @@ end
 function PetAtlas:HandleMinimapClick(button)
   if button == "RightButton" then
     private.openOptions()
+  elseif self:IsAsleep() then
+    self:Print(L["asleep"])
   elseif IsShiftKeyDown() then
     private.MainFrame.ShowZone(private.Maps.CurrentZone())
   else
@@ -154,7 +173,11 @@ end
 function PetAtlas:HandleSlashCommand(input)
   local text = strtrim(input or "")
   local command = string.lower(text)
-  if command == "" or command == "open" or command == "show" then
+  if command == "options" or command == "config" then
+    private.openOptions()
+  elseif self:IsAsleep() then
+    self:Print(L["asleep"])
+  elseif command == "" or command == "open" or command == "show" then
     private.MainFrame.Toggle()
   elseif command == "help" or command == "?" then
     printHelpMessage()
@@ -166,8 +189,6 @@ function PetAtlas:HandleSlashCommand(input)
     private.Maps.Debug()
   elseif command == "clear" then
     private.Maps.ClearPins()
-  elseif command == "options" or command == "config" then
-    private.openOptions()
   else
     private.MainFrame.ShowSearch(text)
   end

@@ -23,6 +23,8 @@ folders side by side.
 - **Tooltips**: mouse over a beast in the world for its family, look, attack speed, diet and the
   ranks it teaches, with the ones you don't know yet marked new.
 - **Here** (`/pets here`, or shift-click the minimap button): what's tameable in your zone.
+- **Hunters only**: an option turns PetAtlas off on your characters that aren't hunters: no minimap
+  button, nothing in tooltips, no window. `/pets options` still opens the options.
 - **Map**: "Show on map" pins a creature's known places on the world map; "Waypoint" sets a
   TomTom waypoint. Places come, in this order, from:
   1. the creature's notes, when they name coordinates (13 creatures);

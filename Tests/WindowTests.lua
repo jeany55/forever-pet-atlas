@@ -657,6 +657,79 @@ function Tests.NotAHunter()
   T.equal(0, #GameTooltip.lines, "unless asked not to")
 end
 
+--- A beast's tooltip, as PetAtlas leaves it
+local function duskbatTooltip()
+  Fake.unit = { name = "Greater Duskbat", guid = "Creature-0-4372-0-41-1553-00004B2A31", level = 6 }
+  GameTooltip.lines = {}
+  Fake.Fire(GameTooltip, "OnTooltipSetUnit")
+  return #GameTooltip.lines
+end
+
+function Tests.ForHuntersOnlyAsleepFromLogin()
+  Fake.Install({ class = "MAGE", level = 12, zone = "Tirisfal Glades" })
+  local private = Fake.LoadAddon(T.root)
+  private.default_settings.profile.onlyHunters = true
+  PetAtlas:OnInitialize()
+  T.equal(nil, Fake.launcher, "no launcher")
+  T.falsy(Fake.minimapButton, "minimap button")
+  T.equal(0, duskbatTooltip(), "nothing in tooltips")
+  for _, command in ipairs({ "", "here", "abilities", "wolf" }) do
+    local said = #Fake.printed
+    open(private, command)
+    T.equal(nil, PetAtlasFrame, "/pets " .. command .. " opens nothing")
+    T.equal(said + 1, #Fake.printed, "/pets " .. command .. " says why")
+    T.contains(Fake.printed[#Fake.printed], "aren't hunters")
+  end
+  local options = Fake.options.PetAtlas.args
+  T.truthy(options.open.disabled(), "the options' button to open the window is off")
+  open(private, "options")
+  T.equal(42, Fake.openedOptions, "the options still open")
+
+  -- Woken up from the options
+  options.onlyHunters.set(nil, false)
+  T.truthy(Fake.launcher, "launcher")
+  T.truthy(Fake.minimapButton, "minimap button")
+  T.falsy(options.open.disabled(), "the options' button")
+  T.truthy(duskbatTooltip() > 0, "tooltips")
+  open(private)
+  T.truthy(PetAtlasFrame:IsShown(), "/pets opens")
+end
+
+function Tests.ForHuntersOnlyPutToSleep()
+  local private = T.start({ class = "MAGE", level = 12, zone = "Tirisfal Glades" })
+  local options = Fake.options.PetAtlas.args
+  T.falsy(options.onlyHunters.get(), "off unless asked")
+  open(private)
+  private.Maps.ShowOnMap(private.Atlas.GetCreature(1553))
+  T.truthy(Fake.minimapButton, "minimap button")
+  options.onlyHunters.set(nil, true)
+  T.truthy(options.onlyHunters.get())
+  T.falsy(PetAtlasFrame:IsShown(), "the window closes")
+  T.falsy(Fake.minimapButton, "the minimap button goes")
+  T.equal(0, duskbatTooltip(), "nothing in tooltips")
+  -- A launcher made earlier can't be taken back from the bar it's on: its clicks say why nothing opens
+  Fake.launcher.OnClick(nil, "LeftButton")
+  T.falsy(PetAtlasFrame:IsShown(), "a click opens nothing")
+  T.contains(Fake.printed[#Fake.printed], "aren't hunters")
+  Fake.launcher.OnClick(nil, "RightButton")
+  T.equal(42, Fake.openedOptions, "right click still opens the options")
+  -- The minimap button stays away whatever else is set
+  options.window.args.showMinimap.set(nil, true)
+  PetAtlas:RefreshProfile()
+  T.falsy(Fake.minimapButton, "the minimap button stays away")
+end
+
+function Tests.ForHuntersOnlyChangesNothingForAHunter()
+  local private = T.start()
+  Fake.options.PetAtlas.args.onlyHunters.set(nil, true)
+  T.falsy(PetAtlas:IsAsleep())
+  T.truthy(Fake.minimapButton, "minimap button")
+  T.truthy(duskbatTooltip() > 0, "tooltips")
+  open(private)
+  T.truthy(PetAtlasFrame:IsShown(), "/pets opens")
+  T.equal(12, #cards())
+end
+
 function Tests.AClientWithoutTheCraftEventsStillLoads()
   Fake.Install()
   Fake.unknownEvents = { CRAFT_SHOW = true, CRAFT_UPDATE = true }

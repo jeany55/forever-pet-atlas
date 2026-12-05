@@ -41,6 +41,10 @@ local function tooltipsOff()
   return not PetAtlas.db.profile.tooltip
 end
 
+local function asleep()
+  return PetAtlas:IsAsleep()
+end
+
 function PetAtlas:SetupOptions()
   --- @type AceConfig.OptionsTable
   local options = {
@@ -57,10 +61,17 @@ function PetAtlas:SetupOptions()
         type = "execute",
         order = 2,
         name = L["option_open"],
+        disabled = asleep,
         func = function()
           private.MainFrame.ShowTab()
         end,
       },
+      onlyHunters = toggle("onlyHunters", 3, {
+        set = function(_, value)
+          PetAtlas.db.profile.onlyHunters = value
+          PetAtlas:RefreshProfile()
+        end,
+      }),
       window = {
         type = "group",
         order = 10,
@@ -101,7 +112,12 @@ function PetAtlas:SetupOptions()
         name = L["option_group_tooltip"],
         args = {
           tooltip = toggle("tooltip", 1),
-          tooltipOnlyHunter = toggle("tooltipOnlyHunter", 2, { disabled = tooltipsOff }),
+          tooltipOnlyHunter = toggle("tooltipOnlyHunter", 2, {
+            -- Said already, and of more than tooltips, by the addon being for hunters only
+            disabled = function()
+              return tooltipsOff() or PetAtlas.db.profile.onlyHunters
+            end,
+          }),
           tooltipFamily = toggle("tooltipFamily", 3, { disabled = tooltipsOff }),
           tooltipLook = toggle("tooltipLook", 4, { disabled = tooltipsOff }),
           tooltipSpeed = toggle("tooltipSpeed", 5, { disabled = tooltipsOff }),
@@ -156,7 +172,7 @@ function PetAtlas:RefreshMinimapIcon()
   if not libIcon then
     return
   end
-  if self.db.profile.showMinimap then
+  if self.db.profile.showMinimap and not self:IsAsleep() then
     PetAtlas:RegisterMinimapIcon()
     libIcon:Show(private.ADDON_NAME)
   elseif libIcon:IsRegistered(private.ADDON_NAME) then

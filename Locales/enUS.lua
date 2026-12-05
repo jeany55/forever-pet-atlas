@@ -17,6 +17,7 @@ L["minimap_zone_new_ranks"] = "%d ability ranks to learn here"
 L["minimap_hint_left"] = "Left-click: open PetAtlas"
 L["minimap_hint_shift"] = "Shift-click: what's tameable here"
 L["minimap_hint_right"] = "Right-click: options"
+L["asleep"] = "PetAtlas is turned off on characters that aren't hunters. Type /pets options to change that."
 
 -- Main window
 L["tab_pets"] = "Pets"
@@ -130,6 +131,8 @@ L["tooltip_wishlist"] = "On your wishlist"
 -- Options
 L["option_about"] = "PetAtlas v%s. Find hunter pets, abilities and taming locations."
 L["option_open"] = "Open PetAtlas"
+L["option_onlyHunters"] = "Turn PetAtlas off on characters that aren't hunters"
+L["option_onlyHunters_desc"] = "On a character that isn't a hunter, PetAtlas keeps out of the way: no minimap button, nothing added to tooltips, and its window doesn't open. /pets options still opens these options."
 L["option_group_window"] = "Window"
 L["option_showMinimap"] = "Minimap button"
 L["option_showMinimap_desc"] = "Shows PetAtlas' button on the minimap."

@@ -26,7 +26,7 @@ private.utils.npcOf = npcOf
 --- @param tooltip GameTooltip
 local function addLines(tooltip)
   local settings = PetAtlas.db.profile
-  if not settings.tooltip or (settings.tooltipOnlyHunter and not private.Hunter.IsHunter()) then
+  if not settings.tooltip or PetAtlas:IsAsleep() or (settings.tooltipOnlyHunter and not private.Hunter.IsHunter()) then
     return
   end
   if tooltip ~= GameTooltip or not tooltip.GetUnit then

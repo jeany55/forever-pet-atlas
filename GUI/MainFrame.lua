@@ -138,6 +138,12 @@ function MainFrame.Toggle()
   end
 end
 
+function MainFrame.Hide()
+  if frame then
+    frame:Hide()
+  end
+end
+
 --- Shows everything again, after what this character knows may have changed
 function MainFrame.Refresh()
   if not frame or not frame:IsShown() then

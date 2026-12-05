@@ -38,6 +38,8 @@ private.default_settings = {
     showMinimap = true,
     minimapIconOptions = {},
     scale = 1,
+    -- PetAtlas keeps out of the way of characters that aren't hunters
+    onlyHunters = false,
     -- Tooltips on creatures in the world
     tooltip = true,
     tooltipOnlyHunter = false,
