@@ -2,7 +2,7 @@
 ## Title: PetAtlas: spawn points
 ## Notes: Where hunter pets spawn, for PetAtlas' map pins and waypoints without Questie. The points are from Questie's database.
 ## Author: Jeany (addon), the Questie contributors (data)
-## Version: 0.2.0
+## Version: 0.3.0
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastTaming
 ## X-Category: Hunter
 ## X-GameType: FOREVER
