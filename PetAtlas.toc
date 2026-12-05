@@ -2,7 +2,7 @@
 ## Title: PetAtlas
 ## Notes: Find the hunter pet you want: its look, its abilities and where to tame it.
 ## Author: Jeany
-## Version: 0.1.0
+## Version: 0.2.0
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastTaming
 ## OptionalDeps: TomTom, Questie, QuestieDB, PetAtlas_Spawns
 ## X-Category: Hunter
