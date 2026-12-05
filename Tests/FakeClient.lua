@@ -197,6 +197,18 @@ function Fake.CreateFrame(kind, name, parent, template)
   function frame:GetFrameLevel()
     return self.level
   end
+  function frame:SetFrameLevel(level)
+    self.level = level
+  end
+  function frame:GetChildren()
+    local frames = {}
+    for _, child in ipairs(self.children or {}) do
+      if child.scripts then
+        table.insert(frames, child)
+      end
+    end
+    return unpack(frames)
+  end
   function frame:SetScript(script, handler)
     assert(hasScript(self.kind, script), self.kind .. " has no script " .. tostring(script))
     assert(handler == nil or type(handler) == "function", script .. " needs a function")
@@ -595,6 +607,10 @@ function Fake.Install(player)
   }
   local canvas = Fake.CreateFrame("Frame")
   canvas:SetSize(1002, 668)
+  -- As in the game, the map's art sits on the canvas thousands of levels up
+  local art = Fake.CreateFrame("Frame", nil, canvas)
+  art:SetAllPoints()
+  art:SetFrameLevel(2920)
   local map = Fake.CreateFrame("Frame", "WorldMapFrame")
   map.shown = false
   map.GetCanvas = function()

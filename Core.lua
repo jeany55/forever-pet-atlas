@@ -162,6 +162,8 @@ function PetAtlas:HandleSlashCommand(input)
     private.MainFrame.ShowZone(private.Maps.CurrentZone())
   elseif command == "abilities" then
     private.MainFrame.ShowTab("abilities")
+  elseif command == "mapdebug" then
+    private.Maps.Debug()
   elseif command == "clear" then
     private.Maps.ClearPins()
   elseif command == "options" or command == "config" then

@@ -410,6 +410,7 @@ function Tests.MapPinsAndWaypoints()
     end)
   end
   T.equal(5, #pins(), "one pin a place in the notes")
+  T.truthy(pins()[1]:GetFrameLevel() > 2920, "above the map's art")
   T.contains(Fake.printed[#Fake.printed], "5 places", "says so")
   -- Pins are of their map only
   WorldMapFrame:SetMapID(1420)

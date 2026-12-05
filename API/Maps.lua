@@ -23,6 +23,7 @@ local PIN_SIZE = 14
 local mapByName, zoneByPlainName
 local pins, shownPins, pinned = {}, 0, nil
 local hooked = false
+local lastPinError
 
 --- A zone's name without the kind of instance it is: "Zul'Gurub (Raid)" → "zul'gurub"
 --- @param zone string
@@ -188,10 +189,26 @@ local function canvas()
   return WorldMapFrame.ScrollContainer and (WorldMapFrame.ScrollContainer.Child or WorldMapFrame.ScrollContainer) or nil
 end
 
---- Shows the pins of the map the world map is on, hides the others
+--- A frame level above everything else on the map canvas: its art and its own pins sit
+--- thousands of levels above the canvas itself, and would cover ours
+--- @param parent Frame
+--- @return number
+local function topLevel(parent)
+  local highest = parent:GetFrameLevel()
+  for _, child in ipairs({ parent:GetChildren() }) do
+    if not child.isPetAtlasPin and child:GetFrameLevel() > highest then
+      highest = child:GetFrameLevel()
+    end
+  end
+  return math.min(highest + 10, 9990)
+end
+
+--- Shows the pins of the map the world map is on, hides the others, and keeps them on top
 local function refreshPins()
   local shown = WorldMapFrame and WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
+  local level = shownPins > 0 and topLevel(pins[1]:GetParent())
   for index = 1, shownPins do
+    pins[index]:SetFrameLevel(level)
     pins[index]:SetShown(pins[index].spawn.map == shown)
   end
 end
@@ -216,8 +233,8 @@ local function getPin(index, parent)
     return pin
   end
   pin = CreateFrame("Button", nil, parent)
+  pin.isPetAtlasPin = true
   pin:SetSize(PIN_SIZE, PIN_SIZE)
-  pin:SetFrameLevel(parent:GetFrameLevel() + 500)
   pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   local border = pin:CreateTexture(nil, "BACKGROUND")
   border:SetPoint("TOPLEFT", -1, 1)
@@ -305,10 +322,17 @@ function Maps.ShowOnMap(creature)
       pcall(ShowUIPanel, WorldMapFrame)
     end
   end
+  if WorldMapFrame.Raise then
+    WorldMapFrame:Raise()
+  end
   if WorldMapFrame.SetMapID then
     pcall(WorldMapFrame.SetMapID, WorldMapFrame, mapID)
   end
-  setPins(creature, spawns)
+  local okPins, pinError = pcall(setPins, creature, spawns)
+  lastPinError = not okPins and tostring(pinError) or nil
+  if lastPinError then
+    PetAtlas:Print("Pins failed: " .. lastPinError:sub(1, 200))
+  end
   if #spawns == 0 then
     PetAtlas:Print(string.format(L["map_no_spawns"], creature.name, creature.location))
   elseif source == "questie" then
@@ -368,4 +392,84 @@ function Maps.Waypoint(creature)
     return true
   end
   return false
+end
+
+--- Where the pins are, for finding why they can't be seen: printed and saved in
+--- PetAtlasDB.global.mapDebug (read after a /reload)
+function Maps.Debug()
+  local function frameInfo(frame)
+    if not frame then
+      return "nil"
+    end
+    local left, top = frame:GetLeft(), frame:GetTop()
+    return string.format(
+      "%s shown=%s visible=%s strata=%s level=%s size=%.1fx%.1f scale=%.3f effScale=%.3f left=%s top=%s alpha=%.2f",
+      tostring(frame.GetName and frame:GetName()),
+      tostring(frame:IsShown()),
+      tostring(frame:IsVisible()),
+      tostring(frame:GetFrameStrata()),
+      tostring(frame:GetFrameLevel()),
+      frame:GetWidth() or -1,
+      frame:GetHeight() or -1,
+      frame:GetScale() or -1,
+      frame:GetEffectiveScale() or -1,
+      left and string.format("%.1f", left) or "nil",
+      top and string.format("%.1f", top) or "nil",
+      frame:GetEffectiveAlpha() or -1
+    )
+  end
+  local lines = {}
+  local function add(text)
+    table.insert(lines, text)
+  end
+  add("pinned=" .. tostring(pinned and pinned.name) .. " shownPins=" .. shownPins .. " created=" .. #pins)
+  add("lastPinError=" .. tostring(lastPinError))
+  add("map shown mapID=" .. tostring(WorldMapFrame and WorldMapFrame:GetMapID()))
+  add("WorldMapFrame: " .. frameInfo(WorldMapFrame))
+  if WorldMapFrame and WorldMapFrame.ScrollContainer then
+    add("ScrollContainer: " .. frameInfo(WorldMapFrame.ScrollContainer))
+  end
+  local parent = canvas()
+  add("canvas: " .. frameInfo(parent) .. " isScrollChild=" .. tostring(WorldMapFrame and WorldMapFrame.ScrollContainer and parent == WorldMapFrame.ScrollContainer.Child))
+  if WorldMapFrame and WorldMapFrame.GetCanvasScale then
+    add("canvasScale=" .. tostring(WorldMapFrame:GetCanvasScale()))
+  end
+  for index = 1, math.min(#pins, 8) do
+    local pin = pins[index]
+    local spawn = pin.spawn
+    local x, y = pin:GetCenter()
+    add(string.format(
+      "pin%d map=%s at %.1f,%.1f center=%s,%s parentIsCanvas=%s tex=%s icon: %s",
+      index,
+      tostring(spawn and spawn.map),
+      spawn and spawn.x or -1,
+      spawn and spawn.y or -1,
+      x and string.format("%.1f", x) or "nil",
+      y and string.format("%.1f", y) or "nil",
+      tostring(pin:GetParent() == parent),
+      tostring(pin.icon:GetTexture()),
+      frameInfo(pin) .. " iconShown=" .. tostring(pin.icon:IsShown())
+    ))
+  end
+  if parent then
+    local counts, top = {}, nil
+    for _, child in ipairs({ parent:GetChildren() }) do
+      local strata = child:GetFrameStrata()
+      counts[strata] = (counts[strata] or 0) + 1
+      if child:IsVisible() and (not top or child:GetFrameLevel() > top:GetFrameLevel()) then
+        top = child
+      end
+    end
+    local text = "canvas children:"
+    for strata, count in pairs(counts) do
+      text = text .. " " .. strata .. "=" .. count
+    end
+    add(text)
+    add("highest visible child: " .. frameInfo(top))
+  end
+  add("UIParent effScale=" .. tostring(UIParent:GetEffectiveScale()) .. " screen=" .. tostring(GetScreenWidth()) .. "x" .. tostring(GetScreenHeight()))
+  for _, line in ipairs(lines) do
+    print("|cffabd473PetAtlas map:|r " .. line)
+  end
+  PetAtlas.db.global.mapDebug = lines
 end
