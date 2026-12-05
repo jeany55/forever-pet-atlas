@@ -18,7 +18,7 @@ local function suite(name)
   })
 end
 
-local T = {}
+local T = { root = root }
 function T.equal(expected, actual, what)
   if expected ~= actual then
     error((what or "value") .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual), 2)

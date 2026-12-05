@@ -4,7 +4,7 @@
 ## Author: Jeany
 ## Version: 0.1.0
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastTaming
-## OptionalDeps: TomTom, Questie
+## OptionalDeps: TomTom, Questie, QuestieDB, PetAtlas_Spawns
 ## X-Category: Hunter
 ## X-GameType: FOREVER
 ## SavedVariables: PetAtlasDB

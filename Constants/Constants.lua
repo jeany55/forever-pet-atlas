@@ -47,7 +47,7 @@ private.default_settings = {
     tooltipLook = true,
     -- Models
     spinModel = true,
-    -- Spawn points from Questie's database, when Questie is there
+    -- Spawn points asked of Questie, or of QuestieDB alone, when one is installed
     useQuestie = true,
   },
   char = {

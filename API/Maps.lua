@@ -1,7 +1,8 @@
 ---------------------------------------------------------------------------------------------
 --  Maps: where things are. Which database zone the player stands in, the world map of a
---  zone, the spawn points of a creature (from creature notes, or from Questie's database
---  when Questie is there), pins on the world map and TomTom waypoints.
+--  zone, the spawn points of a creature (from creature notes, from Questie or its database
+--  when one is installed, or from the PetAtlas_Spawns addon), pins on the world map and
+--  TomTom waypoints.
 ---------------------------------------------------------------------------------------------
 --- @type nil, PetAtlasPrivate
 local _, private = ...
@@ -24,6 +25,10 @@ local mapByName, zoneByPlainName
 local pins, shownPins, pinned = {}, 0, nil
 local hooked = false
 local lastPinError
+local saidHowToPlace = false
+-- The digits of a packed coordinate in PetAtlas_Spawns: the same as in Tools/build_spawns.py
+local DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
+local digitValue
 
 --- A zone's name without the kind of instance it is: "Zul'Gurub (Raid)" → "zul'gurub"
 --- @param zone string
@@ -98,28 +103,18 @@ function Maps.CurrentZone()
   return nil
 end
 
---- Spawn points of a creature in Questie's database
---- @param id number Npc id
+--- The spawn points of a table of them by area, as Questie keeps them: { [areaID] = { { x, y }, ... } }
+--- @param byArea table
+--- @param mapOf fun(area: number): number? The uiMapID an area is shown on
 --- @return PetAtlasSpawn[]
-local function questieSpawns(id)
+local function spawnsByArea(byArea, mapOf)
   local spawns = {}
-  if not PetAtlas.db.profile.useQuestie or type(QuestieLoader) ~= "table" or not QuestieLoader.ImportModule then
-    return spawns
-  end
-  local okDB, questieDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieDB")
-  local okZones, zoneDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "ZoneDB")
-  if not okDB or not okZones or type(questieDB) ~= "table" or type(zoneDB) ~= "table" or not questieDB.QueryNPCSingle then
-    return spawns
-  end
-  local ok, byArea = pcall(questieDB.QueryNPCSingle, id, "spawns")
-  if not ok or type(byArea) ~= "table" then
-    return spawns
-  end
   for area, points in pairs(byArea) do
-    local okMap, mapID = pcall(zoneDB.GetUiMapIdByAreaId, zoneDB, area)
-    if okMap and mapID and type(points) == "table" then
+    local mapID = type(points) == "table" and mapOf(area)
+    if type(mapID) == "number" and mapID > 0 then
       for _, point in ipairs(points) do
         local x, y = point[1], point[2]
+        -- Questie's -1, -1 is somewhere inside an instance
         if type(x) == "number" and type(y) == "number" and x >= 0 and y >= 0 then
           table.insert(spawns, { map = mapID, x = x, y = y })
         end
@@ -129,10 +124,102 @@ local function questieSpawns(id)
   return spawns
 end
 
---- Where a creature is found
+--- Asks Questie where a creature is
+--- @param id number Npc id
+--- @return PetAtlasSpawn[]? spawns nil when Questie isn't there, or isn't as expected
+local function questieSpawns(id)
+  if type(QuestieLoader) ~= "table" or not QuestieLoader.ImportModule then
+    return nil
+  end
+  local okDB, questieDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieDB")
+  local okZones, zoneDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "ZoneDB")
+  if not okDB or not okZones or type(questieDB) ~= "table" or type(zoneDB) ~= "table" or not questieDB.QueryNPCSingle then
+    return nil
+  end
+  local ok, byArea = pcall(questieDB.QueryNPCSingle, id, "spawns")
+  if not ok or type(byArea) ~= "table" then
+    return nil
+  end
+  return spawnsByArea(byArea, function(area)
+    local okMap, mapID = pcall(zoneDB.GetUiMapIdByAreaId, zoneDB, area)
+    return okMap and mapID or nil
+  end)
+end
+
+--- Asks QuestieDB where a creature is: the database Questie reads, which is an addon of its own
+--- and can be installed without Questie. It has the spawn points by area, not the map of an
+--- area: that's found by the area's name.
+--- @param id number Npc id
+--- @return PetAtlasSpawn[]? spawns nil when QuestieDB isn't there, or isn't as expected
+local function questieDBSpawns(id)
+  local npcs = type(LibQuestieDB) == "table" and LibQuestieDB.Npc
+  if type(npcs) ~= "table" or type(npcs.spawns) ~= "function" or not (C_Map and C_Map.GetAreaInfo) then
+    return nil
+  end
+  local ok, byArea = pcall(npcs.spawns, id)
+  if not ok or type(byArea) ~= "table" then
+    return nil
+  end
+  return spawnsByArea(byArea, function(area)
+    local okName, name = pcall(C_Map.GetAreaInfo, area)
+    return okName and type(name) == "string" and Maps.ZoneMapID(name) or nil
+  end)
+end
+
+--- Spawn points of a creature in the PetAtlas_Spawns addon, when it's installed: points copied
+--- from Questie's database, kept apart from PetAtlas because they're under Questie's licence.
+--- points[<npc id>][<uiMapID>] is four characters a point: x then y, each a number of tenths in
+--- two base 64 digits (see Tools/build_spawns.py, which writes them).
+--- @param id number Npc id
+--- @return PetAtlasSpawn[]
+local function packagedSpawns(id)
+  local spawns = {}
+  local shipped = PetAtlasSpawns
+  local byMap = type(shipped) == "table" and shipped.format == 1 and type(shipped.points) == "table" and shipped.points[id]
+  if type(byMap) ~= "table" then
+    return spawns
+  end
+  if not digitValue then
+    digitValue = {}
+    for index = 1, #DIGITS do
+      digitValue[string.byte(DIGITS, index)] = index - 1
+    end
+  end
+  -- Map by map in order, so a creature's pins are the same ones every time
+  local maps = {}
+  for mapID, packed in pairs(byMap) do
+    if type(mapID) == "number" and type(packed) == "string" then
+      table.insert(maps, mapID)
+    end
+  end
+  table.sort(maps)
+  for _, mapID in ipairs(maps) do
+    local packed = byMap[mapID]
+    for at = 1, #packed - 3, 4 do
+      local x1, x2, y1, y2 = string.byte(packed, at, at + 3)
+      x1, x2, y1, y2 = digitValue[x1], digitValue[x2], digitValue[y1], digitValue[y2]
+      if x1 and x2 and y1 and y2 then
+        local x, y = (x1 * 64 + x2) / 10, (y1 * 64 + y2) / 10
+        if x <= 100 and y <= 100 then
+          table.insert(spawns, { map = mapID, x = x, y = y })
+        end
+      end
+    end
+  end
+  return spawns
+end
+
+--- Whether anything that knows spawn points is installed: Questie, QuestieDB or PetAtlas_Spawns
+--- @return boolean
+function Maps.HasSpawnSource()
+  return type(PetAtlasSpawns) == "table" or type(QuestieLoader) == "table" or type(LibQuestieDB) == "table"
+end
+
+--- Where a creature is found: the places its notes name, else what Questie or its database
+--- says when one is installed, else the points of PetAtlas_Spawns
 --- @param creature PetAtlasCreature
 --- @return PetAtlasSpawn[] spawns Empty when nothing says where
---- @return string? source "database" or "questie"
+--- @return string? source "database", "questie" or "spawns"
 function Maps.Spawns(creature)
   local spawns = {}
   local zoneMap = Maps.ZoneMapID(creature.zone)
@@ -142,9 +229,18 @@ function Maps.Spawns(creature)
     end
     return spawns, "database"
   end
-  spawns = questieSpawns(creature.id)
+  if PetAtlas.db.profile.useQuestie then
+    spawns = questieSpawns(creature.id) or {}
+    if #spawns == 0 then
+      spawns = questieDBSpawns(creature.id) or {}
+    end
+    if #spawns > 0 then
+      return spawns, "questie"
+    end
+  end
+  spawns = packagedSpawns(creature.id)
   if #spawns > 0 then
-    return spawns, "questie"
+    return spawns, "spawns"
   end
   return spawns, nil
 end
@@ -335,8 +431,15 @@ function Maps.ShowOnMap(creature)
   end
   if #spawns == 0 then
     PetAtlas:Print(string.format(L["map_no_spawns"], creature.name, creature.location))
+    -- Said once: what to install to have the places
+    if not saidHowToPlace and not Maps.HasSpawnSource() then
+      saidHowToPlace = true
+      PetAtlas:Print(L["map_spawns_hint"])
+    end
   elseif source == "questie" then
     PetAtlas:Print(string.format(L["map_pinned_questie"], creature.name, shownPins))
+  elseif source == "spawns" then
+    PetAtlas:Print(string.format(L["map_pinned_spawns"], creature.name, shownPins))
   else
     PetAtlas:Print(string.format(L["map_pinned"], creature.name, shownPins))
   end

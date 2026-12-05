@@ -511,7 +511,7 @@ local OPTIONAL = {
   TomTom = true, QuestieLoader = true, TooltipDataProcessor = true, Enum = true, SOUNDKIT = true,
   GetNumCrafts = true, GetCraftInfo = true, Settings = true, WorldMapFrame = true, ToggleWorldMap = true,
   ShowUIPanel = true, InCombatLockdown = true, C_Map = true, GetRealZoneText = true, GetZoneText = true,
-  PetAtlas = true, PetAtlasFrame = true, GameTypes = true,
+  PetAtlas = true, PetAtlasFrame = true, GameTypes = true, LibQuestieDB = true, PetAtlasSpawns = true,
 }
 
 --- Sets the game's globals up, fresh. `player` says who's playing: { class, level, zone }

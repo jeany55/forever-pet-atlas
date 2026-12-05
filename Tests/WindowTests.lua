@@ -481,6 +481,125 @@ function Tests.QuestieSaysWhereWhenItIsThere()
   T.equal(0, #private.Maps.Spawns(duskbat), "a broken Questie")
 end
 
+function Tests.QuestieDBOnItsOwnSaysWhere()
+  local private = T.start()
+  rawset(_G, "LibQuestieDB", {
+    Npc = {
+      spawns = function(id)
+        if id == 1512 then
+          -- Tirisfal Glades, a point inside an instance, and an area the client has no map of
+          return { [85] = { { 30.5, 60.1 }, { 32, 61 } }, [209] = { { -1, -1 } }, [9999] = { { 1, 1 } } }
+        end
+      end,
+    },
+  })
+  C_Map.GetAreaInfo = function(area)
+    return ({ [85] = "Tirisfal Glades", [209] = "Shadowfang Keep" })[area]
+  end
+  local duskbat = private.Atlas.GetCreature(1512)
+  local spawns, source = private.Maps.Spawns(duskbat)
+  T.equal(2, #spawns, "two real places")
+  T.equal(1420, spawns[1].map, "the zone's map, found by the area's name")
+  T.equal("questie", source)
+  PetAtlas.db.profile.useQuestie = false
+  T.equal(0, #private.Maps.Spawns(duskbat), "not asked when turned off")
+  PetAtlas.db.profile.useQuestie = true
+  rawset(_G, "LibQuestieDB", { Npc = { spawns = function()
+    error("not ready")
+  end } })
+  T.equal(0, #private.Maps.Spawns(duskbat), "a broken QuestieDB")
+  rawset(_G, "LibQuestieDB", { Npc = {} })
+  T.equal(0, #private.Maps.Spawns(duskbat), "a QuestieDB of another shape")
+end
+
+function Tests.SpawnsAddonSaysWhereWithoutQuestie()
+  local private = T.start()
+  local duskbat = private.Atlas.GetCreature(1512)
+  T.truthy(private.Maps.ShowOnMap(duskbat))
+  T.contains(Fake.printed[#Fake.printed], "PetAtlas_Spawns", "says what would place it")
+  local said = #Fake.printed
+  T.truthy(private.Maps.ShowOnMap(duskbat))
+  T.equal(said + 1, #Fake.printed, "said once")
+  -- 30.5, 60.1 and 100, 0 in Tirisfal Glades, 32, 61 in Eastern Plaguelands; then things that aren't points
+  rawset(_G, "PetAtlasSpawns", {
+    format = 1,
+    points = { [1512] = { [1423] = "509X", [1420] = "4n9PFe00", bad = "4n9P", [1500] = 12 }, [272342] = { [1420] = "4n9P" } },
+  })
+  local spawns, source = private.Maps.Spawns(duskbat)
+  T.equal("spawns", source)
+  T.equal(3, #spawns)
+  T.equal(1420, spawns[1].map, "maps in order")
+  T.equal(30.5, spawns[1].x)
+  T.equal(60.1, spawns[1].y)
+  T.equal(100, spawns[2].x)
+  T.equal(0, spawns[2].y)
+  T.equal(1423, spawns[3].map)
+  T.equal(32, spawns[3].x)
+  T.truthy(private.Maps.ShowOnMap(duskbat))
+  T.equal(1420, WorldMapFrame:GetMapID(), "on its zone")
+  T.contains(Fake.printed[#Fake.printed], "3 places", "the pins of both maps")
+  T.contains(Fake.printed[#Fake.printed], "PetAtlas_Spawns", "says where from")
+  -- Places named in the notes are still the ones believed
+  local _, noted = private.Maps.Spawns(private.Atlas.GetCreature(272342))
+  T.equal("database", noted)
+  -- An installed Questie is asked first, unless that's turned off
+  rawset(_G, "LibQuestieDB", { Npc = { spawns = function()
+    return { [85] = { { 10, 10 } } }
+  end } })
+  C_Map.GetAreaInfo = function()
+    return "Tirisfal Glades"
+  end
+  spawns, source = private.Maps.Spawns(duskbat)
+  T.equal("questie", source)
+  T.equal(1, #spawns)
+  PetAtlas.db.profile.useQuestie = false
+  spawns, source = private.Maps.Spawns(duskbat)
+  T.equal("spawns", source)
+  T.equal(3, #spawns)
+  -- Damaged or of a later format: nothing, not an error
+  rawset(_G, "PetAtlasSpawns", { format = 1, points = { [1512] = { [1420] = "4n9P!!!!4n9" } } })
+  T.equal(1, #private.Maps.Spawns(duskbat), "only what reads as a point")
+  rawset(_G, "PetAtlasSpawns", { format = 2, points = { [1512] = { [1420] = "4n9P" } } })
+  T.equal(0, #private.Maps.Spawns(duskbat), "a format this version doesn't read")
+end
+
+function Tests.ShippedSpawnsRead()
+  local private = T.start()
+  assert(loadfile(T.root .. "/PetAtlas_Spawns/Spawns.lua"))()
+  PetAtlas.db.profile.useQuestie = false
+  T.equal(1, PetAtlasSpawns.format)
+  T.contains(PetAtlasSpawns.source, "QuestieDB")
+  local creatures, points = 0, 0
+  for id, byMap in pairs(PetAtlasSpawns.points) do
+    local creature = private.Atlas.GetCreature(id)
+    T.truthy(creature, "creature " .. id .. " is in the database")
+    local length = 0
+    for _, packed in pairs(byMap) do
+      T.equal(0, #packed % 4, "whole points for " .. id)
+      length = length + #packed / 4
+    end
+    T.truthy(length > 0 and length <= 80, "1 to 80 points for " .. id)
+    creatures, points = creatures + 1, points + length
+  end
+  T.truthy(creatures > 500, "most creatures are placed")
+  -- Every packed point reads back
+  local read = 0
+  for id in pairs(PetAtlasSpawns.points) do
+    -- Without the places its notes name, which would be believed first
+    local spawns = private.Maps.Spawns(setmetatable({ coords = false }, { __index = private.Atlas.GetCreature(id) }))
+    read = read + #spawns
+  end
+  T.equal(points, read, "every point reads back")
+  -- Forest Spiders are in Elwynn Forest, all over its middle
+  local spiders, source = private.Maps.Spawns(private.Atlas.GetCreature(30))
+  T.equal("spawns", source)
+  T.truthy(#spiders >= 10, "Forest Spiders")
+  for _, spawn in ipairs(spiders) do
+    T.equal(1429, spawn.map)
+    T.truthy(spawn.x > 15 and spawn.x < 95 and spawn.y > 30 and spawn.y < 95, "inside Elwynn Forest")
+  end
+end
+
 function Tests.MinimapButton()
   local private = T.start()
   private.Hunter.SetKnown("bite", 1, true)

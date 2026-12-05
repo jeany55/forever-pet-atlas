@@ -1,7 +1,9 @@
 name: Release
 
-# Builds PetAtlas-<version>.zip (a PetAtlas/ folder to drop into Interface/AddOns) and attaches it
-# to a GitHub release. Runs when a v* tag is pushed, or by hand from the Actions tab.
+# Builds PetAtlas-<version>.zip and attaches it to a GitHub release. The zip holds two folders to
+# drop into Interface/AddOns: PetAtlas/, and PetAtlas_Spawns/ (the spawn points, an addon of its
+# own under the GPL, with its licence in its folder). Runs when a v* tag is pushed, or by hand from
+# the Actions tab.
 on:
   push:
     tags: ["v*"]
@@ -33,7 +35,8 @@ jobs:
         run: |
           mkdir -p .release/PetAtlas
           cp -r PetAtlas.toc embeds.xml ./*.lua API Constants Data GUI Libs Locales .release/PetAtlas/
-          cd .release && zip -r "PetAtlas-${{ steps.version.outputs.version }}.zip" PetAtlas
+          cp -r PetAtlas_Spawns .release/PetAtlas_Spawns
+          cd .release && zip -r "PetAtlas-${{ steps.version.outputs.version }}.zip" PetAtlas PetAtlas_Spawns
 
       - name: Publish release
         env:
@@ -45,5 +48,5 @@ jobs:
             gh release upload "$TAG" "$ZIP" --clobber
           else
             gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "PetAtlas $TAG" \
-              --notes "Unzip into \`World of Warcraft/_forever_/Interface/AddOns/\`, so you get \`AddOns/PetAtlas/PetAtlas.toc\`, then restart the game or /reload."
+              --notes "Unzip into \`World of Warcraft/_forever_/Interface/AddOns/\`, so you get \`AddOns/PetAtlas/PetAtlas.toc\` and \`AddOns/PetAtlas_Spawns/PetAtlas_Spawns.toc\`, then restart the game. PetAtlas_Spawns is a separate addon that gives map pins and waypoints without Questie: its spawn points are Questie's data, under the GPLv3 (see its LICENSE.md)."
           fi
