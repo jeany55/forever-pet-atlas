@@ -1,0 +1,5 @@
+Tools/.cache/
+.release/
+.vscode/
+luacov.*.out
+test-results/

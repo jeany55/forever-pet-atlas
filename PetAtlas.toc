@@ -1,0 +1,32 @@
+## Interface: 16001
+## Title: PetAtlas
+## Notes: Find the hunter pet you want: its look, its abilities and where to tame it.
+## Author: Jeany
+## Version: 0.1.0
+## IconTexture: Interface\Icons\Ability_Hunter_BeastTaming
+## OptionalDeps: TomTom, Questie
+## X-Category: Hunter
+## X-GameType: FOREVER
+## SavedVariables: PetAtlasDB
+
+embeds.xml
+
+Locales\Locales.xml
+Core.lua
+Utils.lua
+Constants\Constants.lua
+Data\Families.lua
+Data\Abilities.lua
+Data\Looks.lua
+Data\Creatures.lua
+API\Atlas.lua
+API\Hunter.lua
+API\Models.lua
+API\Maps.lua
+Config.lua
+GUI\Widgets.lua
+GUI\PetsTab.lua
+GUI\AbilitiesTab.lua
+GUI\MainFrame.lua
+GUI\Tooltip.lua
+Events.lua
